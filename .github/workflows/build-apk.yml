@@ -24,10 +24,13 @@ jobs:
         run: |
           echo "== Repo root =="; ls -la
           if [ ! -f capacitor.config.json ]; then
-            CFG=$(find . -maxdepth 3 -name capacitor.config.json -not -path '*/node_modules/*' -not -path './.git/*' | head -1)
+            ZIP=$(ls *.zip 2>/dev/null | head -1)
+            if [ -n "$ZIP" ]; then echo "Found $ZIP in repo - extracting"; mkdir -p _unz && unzip -q -o "$ZIP" -d _unz; fi
+            CFG=$(find . -maxdepth 4 -name capacitor.config.json -not -path '*/node_modules/*' -not -path './.git/*' | head -1)
             if [ -z "$CFG" ]; then echo "ERROR: capacitor.config.json not found anywhere in repo. Upload ALL project files (index.html, scripts/, native/, android/, package.json, capacitor.config.json ...)"; exit 1; fi
             DIR=$(dirname "$CFG"); echo "Project is inside: $DIR -> copying to repo root"
             cp -a "$DIR"/. .
+            rm -rf _unz
           fi
           if [ ! -f version.txt ]; then echo "1.9.28" > version.txt; echo "version.txt was missing - created with 1.9.28"; fi
           for f in index.html package.json logo_url.txt scripts/build.js native/MainActivity.java android/app/google-services.json; do
