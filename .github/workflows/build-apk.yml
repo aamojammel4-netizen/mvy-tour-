@@ -11,10 +11,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     steps:
       - name: Checkout
@@ -65,10 +61,31 @@ jobs:
           echo "Version: $VER"
 
       - name: Restore keystore
+        env:
+          S_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          S_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          S_ALIAS: ${{ secrets.KEY_ALIAS }}
+          S_KPASS: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -z "${{ secrets.KEYSTORE_BASE64 }}" ]; then echo "KEYSTORE_BASE64 secret missing"; exit 1; fi
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
+          KS="$RUNNER_TEMP/release.jks"
+          if [ -n "$S_B64" ] && [ -n "$S_PASS" ] && [ -n "$S_ALIAS" ] && [ -n "$S_KPASS" ]; then
+            echo "$S_B64" | tr -d '[:space:]' | base64 -d > "$KS"
+            P="$S_PASS"; A="$S_ALIAS"; KP="$S_KPASS"
+            echo "Using keystore from GitHub Secrets"
+          else
+            echo "::warning::GitHub Secrets not set - using a TEMPORARY key. This APK will work, but a later build signed with a different key cannot update over it. Add the 4 secrets for a permanent key."
+            P="tmp$(openssl rand -hex 8)"; A="mvytour"; KP="$P"
+            keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 -alias "$A" -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$P" -keypass "$P" -dname "CN=MVY TOUR, OU=App, O=MVY TOUR, L=Dhaka, C=BD"
+          fi
+          echo "::add-mask::$P"
+          echo "::add-mask::$KP"
+          {
+            echo "KEYSTORE_FILE=$KS"
+            echo "KEYSTORE_PASSWORD=$P"
+            echo "KEY_ALIAS=$A"
+            echo "KEY_PASSWORD=$KP"
+          } >> "$GITHUB_ENV"
 
       - name: Get signing certificate SHA-256
         run: |
